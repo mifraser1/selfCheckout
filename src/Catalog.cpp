@@ -18,3 +18,7 @@ const ProductRecord& getProductById(int itemID) {
     }
     throw std::out_of_range("Product ID not found: " + std::to_string(itemID));
 }
+
+const std::unordered_map<int, ProductRecord>& getCatalogProducts() {
+    return catalog;
+}

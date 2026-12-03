@@ -110,14 +110,13 @@ void Transaction::applyCancel()
 
 void Transaction::applyCommit(Ledger &ledger)
 {
-    // Create ledger entry to assign IDs and store snapshot
-    ledger.createLedgerEntry(*this);
+    auto entry = ledger.createLedgerEntry(*this);
 
     // If Ledger entry ack not commited, then rollback Transaction
-    if (!ledger.createLedgerEntry(*this).entryID)
+    if (!entry.entryID)
     {
+        ledger.refund(entry);
         throw std::runtime_error("Ledger entry creation failed");
-        ledger.refund(ledger.createLedgerEntry(*this));
     }
 
     setState(std::make_unique<CompletedState>());

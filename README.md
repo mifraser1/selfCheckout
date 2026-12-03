@@ -21,10 +21,15 @@ cmake -B build -G "Visual Studio 16 2019"
 cmake --build build
 ```
 
-## Run
+## Run the Checkout Demo
+
+From the project directory, start the server:
+
 ```bash
 ./build/selfCheckout
 ```
+
+Open [http://localhost:8080](http://localhost:8080) in a browser to use the checkout. Select **Scan item** to add products to the cart; each scan adds one unit or one pound for weight-priced products. Choose **Finish & pay** to complete the simulated transaction, or **Cancel transaction** to clear it. Stop the server with `Ctrl+C`.
 
 ## Project Structure
 ```

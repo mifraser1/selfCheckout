@@ -1,11 +1,17 @@
 #include "crow_all.h"
 #include "Server.h"
+#include "Catalog.h"
+#include "CashPayment.h"
 #include "Transaction.h"
 #include "Ledger.h"
 #include "MockScale.h"
+#include <algorithm>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <vector>
 
 static std::string readFile(const std::string &path)
 {
@@ -19,32 +25,155 @@ static std::string readFile(const std::string &path)
     return buffer.str();
 }
 
-// need to pass catalog
-void runServer(Transaction &tx, Ledger &ledger, MockScale &scale )
+static crow::json::wvalue errorResponse(const std::string &message)
+{
+    crow::json::wvalue result;
+    result["success"] = false;
+    result["error"] = message;
+    return result;
+}
+
+static crow::json::wvalue cartResponse(const Transaction &tx)
+{
+    crow::json::wvalue result;
+    crow::json::wvalue::list items;
+    for (const auto &item : tx.getItems())
+    {
+        const auto &product = item->getProduct();
+        crow::json::wvalue row;
+        row["id"] = product.itemID;
+        row["name"] = product.name;
+        row["pricingType"] = product.pricingType == PricingType::PerUnit ? "unit" : "weight";
+        row["quantity"] = product.pricingType == PricingType::PerUnit ? static_cast<double>(item->getAmount()) : item->getWeight();
+        row["price"] = item->getBasePrice();
+        items.emplace_back(std::move(row));
+    }
+
+    result["items"] = std::move(items);
+    result["subtotal"] = tx.getSubtotal();
+    result["tax"] = tx.getTaxTotal();
+    result["total"] = tx.getTotal();
+    return result;
+}
+
+void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
 {
     crow::SimpleApp app;
+    std::mutex transactionMutex;
+    bool finished = false;
 
-    CROW_ROUTE(app, "/")([]{ return readFile(std::string(FRONTEND_DIR) + "/index.html"); });
+    CROW_ROUTE(app, "/")([] { return readFile(std::string(FRONTEND_DIR) + "/index.html"); });
+    CROW_ROUTE(app, "/css/selfCheckoutStyles.css")([] {
+        return readFile(std::string(FRONTEND_DIR) + "/css/selfCheckoutStyles.css");
+    });
 
-    //API to Scan
-    CROW_ROUTE(app, "/api/scan").methods("POST"_method)([&tx](const crow::request& req){
-        auto body = crow::json::load(req.body);
-        int productId = body["id"].i();
-
+    CROW_ROUTE(app, "/api/products")([] {
         crow::json::wvalue result;
-        result["success"] = true;
-        result["total"] = tx.getTotal();
+        crow::json::wvalue::list products;
+        std::vector<const ProductRecord *> sortedProducts;
+        for (const auto &entry : getCatalogProducts())
+        {
+            sortedProducts.push_back(&entry.second);
+        }
+        std::sort(sortedProducts.begin(), sortedProducts.end(), [](const ProductRecord *left, const ProductRecord *right) {
+            return left->itemID < right->itemID;
+        });
+
+        for (const ProductRecord *product : sortedProducts)
+        {
+            crow::json::wvalue row;
+            row["id"] = product->itemID;
+            row["name"] = product->name;
+            row["price"] = product->price;
+            row["pricingType"] = product->pricingType == PricingType::PerUnit ? "unit" : "weight";
+            row["ageRestricted"] = product->isAgeRestricted;
+            products.emplace_back(std::move(row));
+        }
+        result["products"] = std::move(products);
         return result;
     });
 
-    // Total Endpoint
-    CROW_ROUTE(app, "/api/total")([&tx]{
-        crow::json::wvalue result;
-        result["subtotal"] = tx.getSubtotal();
-        result["tax"]      = tx.getTaxTotal();
-        result["total"]    = tx.getTotal();
-        return result; });
+    CROW_ROUTE(app, "/api/scan").methods("POST"_method)([&tx, &finished, &transactionMutex](const crow::request &req) {
+        auto body = crow::json::load(req.body);
+        if (!body || !body.has("id"))
+        {
+            return errorResponse("A valid product id is required.");
+        }
 
-    // Start the server
+        std::lock_guard<std::mutex> lock(transactionMutex);
+        if (finished)
+        {
+            return errorResponse("This transaction is complete. Start a new checkout to scan more items.");
+        }
+
+        try
+        {
+            const ProductRecord &product = getProductById(body["id"].i());
+            const std::int64_t amount = product.pricingType == PricingType::PerUnit ? 1 : 0;
+            const double weight = product.pricingType == PricingType::PerWeight ? 1.0 : 0.0;
+            const Result scanResult = tx.addItem(product, amount, weight);
+            if (scanResult == Result::OverrideRequired)
+            {
+                return errorResponse("Employee approval is required for this item.");
+            }
+            if (scanResult != Result::Success)
+            {
+                return errorResponse("This item cannot be added in the current transaction state.");
+            }
+            return cartResponse(tx);
+        }
+        catch (const std::exception &error)
+        {
+            return errorResponse(error.what());
+        }
+    });
+
+    CROW_ROUTE(app, "/api/cart")([&tx, &transactionMutex] {
+        std::lock_guard<std::mutex> lock(transactionMutex);
+        return cartResponse(tx);
+    });
+
+    CROW_ROUTE(app, "/api/finish").methods("POST"_method)([&tx, &ledger, &finished, &transactionMutex] {
+        std::lock_guard<std::mutex> lock(transactionMutex);
+        if (finished)
+        {
+            return errorResponse("This transaction has already been completed.");
+        }
+        if (tx.getItems().empty())
+        {
+            return errorResponse("Scan at least one item before finishing.");
+        }
+
+        try
+        {
+            tx.setPaymentStrategy(std::make_unique<CashPayment>());
+            if (tx.finishScanning() != Result::Success || tx.processPayment(ledger) != Result::Success ||
+                tx.processPayment(ledger) != Result::Success)
+            {
+                return errorResponse("The transaction could not be completed.");
+            }
+        }
+        catch (const std::exception &error)
+        {
+            return errorResponse(error.what());
+        }
+
+        finished = true;
+        return cartResponse(tx);
+    });
+
+    CROW_ROUTE(app, "/api/cancel").methods("POST"_method)([&tx, &finished, &transactionMutex] {
+        std::lock_guard<std::mutex> lock(transactionMutex);
+        if (finished)
+        {
+            return errorResponse("A completed transaction cannot be cancelled.");
+        }
+        if (tx.cancel() != Result::Success)
+        {
+            return errorResponse("The transaction could not be cancelled.");
+        }
+        return cartResponse(tx);
+    });
+
     app.port(8080).multithreaded().run();
 }

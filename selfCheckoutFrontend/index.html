@@ -3,59 +3,216 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Self-Checkout Test</title>
-    <link rel="stylesheet" href="css/selfCheckoutStyles.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Self Checkout</title>
+    <link rel="stylesheet" href="/css/selfCheckoutStyles.css">
 </head>
 
 <body>
-    <h1>End Transaction Simulation</h1>
+    <main class="checkout">
+        <header class="page-header">
+            <div>
+                <p class="eyebrow">PUBLIC MARKET</p>
+                <h1>Self checkout</h1>
+            </div>
+            <p class="transaction-status" id="status" role="status">Ready to scan</p>
+        </header>
 
-    <button onclick="scanItem()">Scan Item</button>
+        <div class="checkout-layout">
+            <section class="products-panel" aria-labelledby="products-heading">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">STEP 1</p>
+                        <h2 id="products-heading">Scan your items</h2>
+                    </div>
+                    <span class="step-number">01</span>
+                </div>
+                <p class="helper-text">Select an item to add it to your cart. Each scan adds one item or one pound.</p>
+                <div class="product-list" id="products">
+                    <p class="muted">Loading products…</p>
+                </div>
+            </section>
 
-    <button onclick="getTotal()">Get Total</button>
+            <section class="cart-panel" aria-labelledby="cart-heading">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">YOUR PURCHASE</p>
+                        <h2 id="cart-heading">Cart <span class="cart-count" id="cart-count">0</span></h2>
+                    </div>
+                    <span class="step-number">02</span>
+                </div>
 
-    <p id="subtotal">Click the subtotal button.</p>
-    <p id="tax"></p>
-    <p id="total"></p>
-    <p id="farewell">Thank you for your purchase! Printing receipt...</p>
+                <div class="cart-items" id="cart-items" aria-live="polite">
+                    <p class="empty-cart">Your cart is empty.<br>Scan an item to get started.</p>
+                </div>
+
+                <div class="totals" aria-live="polite">
+                    <div><span>Subtotal</span><strong id="subtotal">$0.00</strong></div>
+                    <div id="discount-row" hidden><span>Discounts</span><strong id="discount">-$0.00</strong></div>
+                    <div><span>Tax</span><strong id="tax">$0.00</strong></div>
+                    <div class="grand-total"><span>Total</span><strong id="total">$0.00</strong></div>
+                </div>
+
+                <div class="actions">
+                    <button class="button button-secondary" id="cancel-button" type="button" disabled>Cancel transaction</button>
+                    <button class="button button-primary" id="finish-button" type="button" disabled>Finish &amp; pay</button>
+                </div>
+                <p class="message" id="message" role="alert" hidden></p>
+            </section>
+        </div>
+    </main>
+
     <script>
-        async function scanItem() {
-            const response = await fetch('/api/scan', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: productId })
+        const productsElement = document.getElementById('products');
+        const cartItemsElement = document.getElementById('cart-items');
+        const statusElement = document.getElementById('status');
+        const messageElement = document.getElementById('message');
+        const finishButton = document.getElementById('finish-button');
+        const cancelButton = document.getElementById('cancel-button');
+        let transactionState = 'scanning';
+
+        function formatMoney(value) {
+            return `$${Number(value).toFixed(2)}`;
+        }
+
+        async function apiRequest(url, options) {
+            const response = await fetch(url, options);
+            const data = await response.json();
+            if (!response.ok || data.success === false) {
+                throw new Error(data.error || 'The request could not be completed.');
+            }
+            return data;
+        }
+
+        function setMessage(message = '') {
+            messageElement.textContent = message;
+            messageElement.hidden = !message;
+        }
+
+        function setTransactionState(state) {
+            transactionState = state;
+            const isScanning = state === 'scanning';
+            statusElement.textContent = state === 'completed' ? 'Purchase complete' : isScanning ? 'Ready to scan' : 'Transaction cancelled';
+            finishButton.disabled = !isScanning || Number(document.getElementById('cart-count').textContent) === 0;
+            cancelButton.disabled = !isScanning;
+            productsElement.querySelectorAll('button[data-product-id]').forEach((button) => {
+                button.disabled = !isScanning || button.dataset.ageRestricted === 'true';
             });
-            const data = await response.json();
-            console.log('Item scanned:', data);
         }
 
-        async function getTotal() {
-            const response = await fetch('/api/total');
-            const data = await response.json();
-            document.getElementById('subtotal').textContent = 'Subtotal: $' + data.subtotal.toFixed(2);
-            document.getElementById('tax').textContent = 'Tax: $' + data.tax.toFixed(2);
-            document.getElementById('total').textContent = 'Total: $' + data.total.toFixed(2);
+        async function loadProducts() {
+            const data = await apiRequest('/api/products');
+            productsElement.replaceChildren();
+
+            data.products.forEach((product) => {
+                const card = document.createElement('article');
+                card.className = 'product-card';
+
+                const details = document.createElement('div');
+                details.className = 'product-details';
+                const name = document.createElement('h3');
+                name.textContent = product.name;
+                const price = document.createElement('p');
+                price.textContent = `${formatMoney(product.price)}${product.pricingType === 'weight' ? ' / lb' : ' each'}`;
+                details.append(name, price);
+
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'scan-button';
+                button.dataset.productId = product.id;
+                button.dataset.ageRestricted = String(product.ageRestricted);
+                button.textContent = product.ageRestricted ? 'Employee approval required' : 'Scan item';
+                button.disabled = product.ageRestricted;
+                button.addEventListener('click', () => scanItem(product));
+
+                card.append(details, button);
+                productsElement.append(card);
+            });
         }
-    </script> 
 
-    <div class="receipt">
-        <div class="receipt-header">
-            <h2>PUBLIC</h2>
-            <p>0 Garden Street</p>
-            <p>Store Manager: Kathryn</p>
-            <p>Date: 09/22/2026</p>
-        </div>
-        <div class="receipt-body">
-            <div class="item"><span>Gum</span><span>$4.50</span></div>
-            <div class="item"><span>Apples</span><span>$3.25</span></div>
-            <div class="divider">--------------------------------</div>
-            <div class="item total"><span>TOTAL</span><span>$7.75</span></div>
-        </div>
-        <div class="receipt-footer">
-            <p>Thank you for your purchase!</p>
-        </div>
-    </div>
+        async function refreshCart() {
+            const data = await apiRequest('/api/cart');
+            cartItemsElement.replaceChildren();
 
+            if (data.items.length === 0) {
+                const emptyMessage = document.createElement('p');
+                emptyMessage.className = 'empty-cart';
+                emptyMessage.innerHTML = 'Your cart is empty.<br>Scan an item to get started.';
+                cartItemsElement.append(emptyMessage);
+            } else {
+                data.items.forEach((item) => {
+                    const row = document.createElement('div');
+                    row.className = 'cart-item';
+                    const description = document.createElement('span');
+                    description.textContent = item.pricingType === 'weight'
+                        ? `${item.name} · ${Number(item.quantity).toFixed(1)} lb`
+                        : `${item.name} · ${item.quantity}`;
+                    const price = document.createElement('strong');
+                    price.textContent = formatMoney(item.price);
+                    row.append(description, price);
+                    cartItemsElement.append(row);
+                });
+            }
+
+            document.getElementById('cart-count').textContent = data.items.length;
+            const itemSubtotal = data.items.reduce((sum, item) => sum + Number(item.price), 0);
+            const discount = Math.max(0, itemSubtotal - Number(data.subtotal));
+            document.getElementById('subtotal').textContent = formatMoney(itemSubtotal);
+            document.getElementById('discount-row').hidden = discount < 0.005;
+            document.getElementById('discount').textContent = `-${formatMoney(discount)}`;
+            document.getElementById('tax').textContent = formatMoney(data.tax);
+            document.getElementById('total').textContent = formatMoney(data.total);
+            setTransactionState(transactionState);
+        }
+
+        async function scanItem(product) {
+            setMessage();
+            try {
+                await apiRequest('/api/scan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: product.id,
+                        amount: product.pricingType === 'unit' ? 1 : 0,
+                        weight: product.pricingType === 'weight' ? 1 : 0
+                    })
+                });
+                await refreshCart();
+                statusElement.textContent = `${product.name} added`;
+            } catch (error) {
+                setMessage(error.message);
+            }
+        }
+
+        finishButton.addEventListener('click', async () => {
+            setMessage();
+            finishButton.disabled = true;
+            cancelButton.disabled = true;
+            statusElement.textContent = 'Processing payment…';
+            try {
+                await apiRequest('/api/finish', { method: 'POST' });
+                await refreshCart();
+                setTransactionState('completed');
+            } catch (error) {
+                setTransactionState('scanning');
+                setMessage(error.message);
+            }
+        });
+
+        cancelButton.addEventListener('click', async () => {
+            setMessage();
+            try {
+                await apiRequest('/api/cancel', { method: 'POST' });
+                await refreshCart();
+                setTransactionState('cancelled');
+            } catch (error) {
+                setMessage(error.message);
+            }
+        });
+
+        Promise.all([loadProducts(), refreshCart()]).catch((error) => {
+            setMessage(error.message);
+        });
+    </script>
 </body>
-
 </html>
