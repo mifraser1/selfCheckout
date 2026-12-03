@@ -23,8 +23,7 @@ Result PaymentProcessingState::finishScanning(Transaction &transaction)
 }
 Result PaymentProcessingState::processPayment(Transaction &transaction, Ledger &ledger)
 {
-    // Simulate delay of payment
-    std::this_thread::sleep_for(std::chrono::seconds(2)); // Simulate processing delay
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
     // Simulate customer payment
     // bool paymentSuccess = transaction.paymentStrategy->processPayment(transaction, transaction.getTotal(), transaction.getPaymentType()); // This would be determined by actual payment processing logic
@@ -35,7 +34,6 @@ Result PaymentProcessingState::processPayment(Transaction &transaction, Ledger &
         // Commit transaction and transition to completed
         transaction.applyProcessPayment(ledger);
         std::cout << "Thank you for your purchase! Printing receipt...\n";
-        std::this_thread::sleep_for(std::chrono::seconds(1)); // Simulate
 
         // Transition to ready after completion
         transaction.cancel();

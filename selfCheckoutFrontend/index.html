@@ -98,6 +98,7 @@
             finishButton.disabled = !isScanning || Number(document.getElementById('cart-count').textContent) === 0;
             cancelButton.disabled = !isScanning;
             newButton.hidden = isScanning;
+            newButton.disabled = isScanning;
             productsElement.querySelectorAll('button[data-product-id]').forEach((button) => {
                 button.disabled = !isScanning || button.dataset.ageRestricted === 'true';
             });
