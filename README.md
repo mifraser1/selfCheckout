@@ -51,39 +51,6 @@ Self-Checkout System is a transactional retail system for customers to scan, wei
 
 Self-Checkout functional requirements are touch screen UI, bar code scanner, receipt printer, and scale that are integrated with a store inventory system, accounting and payment processing, and employee oversight. The inventory system and accounting are external software for systems of record. The conditions for success are a smooth flow of a customer experience considering voided Transactions and anti-theft, the individual items are scanned and the Transaction accounted for.
 
-## Architecture Overview
-```
-┌─────────────────────────────────────────────────────────────┐
-│                  MAIN / User Interface                      │
-│            (Orchestrates the scanning workflow)             │
-└─────────────────────────────────────────────────────────────┘
-                              │
-        ┌─────────────────────┼─────────────────────┐
-        │                     │                     │
-        ▼                     ▼                     ▼
-   ┌─────────────┐   ┌──────────────────┐   ┌────────────┐
-   │   System    │   │  Transaction     │   │  Payment   │
-   │   State     │   │  Management      │   │ Processing │
-   │ (FSM)       │   │  (cart)          │   │            │
-   └─────────────┘   └──────────────────┘   └────────────┘
-        │                     │                     │
-        │          ┌──────────┴──────────┐          │
-        │          ▼                     ▼          │
-        │      ┌─────────────┐    ┌────────────┐    │
-        │      │Transaction  │    │ Product    │    │
-        │      │Item         │    │ Record     │    │
-        │      └─────────────┘    └────────────┘    │
-        │                                           │
-        └───────────────────────┬───────────────────┘
-                                ▼
-                    ┌───────────────────────┐
-                    │   Ledger & Logging    │
-                    │   CSV Storage         │
-                    │   Override Records    │
-                    └───────────────────────┘
-```
-Transaction manager: maintain item list, calc totals, manage state, handle rollback, commit Transaction
-
 # Requirements
 ## Non-functional Requirements
 ### Performance
