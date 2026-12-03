@@ -282,6 +282,10 @@ h2 {
   background: #1c4d2e;
 }
 
+.new-button {
+  grid-column: 1 / -1;
+}
+
 .message {
   margin: 14px 0 0;
   color: #a33d32;

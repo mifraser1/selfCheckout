@@ -33,7 +33,7 @@ static crow::json::wvalue errorResponse(const std::string &message)
     return result;
 }
 
-static crow::json::wvalue cartResponse(const Transaction &tx)
+static crow::json::wvalue cartResponse(const Transaction &tx, const std::string &state)
 {
     crow::json::wvalue result;
     crow::json::wvalue::list items;
@@ -53,14 +53,17 @@ static crow::json::wvalue cartResponse(const Transaction &tx)
     result["subtotal"] = tx.getSubtotal();
     result["tax"] = tx.getTaxTotal();
     result["total"] = tx.getTotal();
+    result["state"] = state;
     return result;
 }
 
-void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
+void runServer(Ledger &ledger, MockScale &scale)
 {
     crow::SimpleApp app;
     std::mutex transactionMutex;
+    auto transaction = std::make_unique<Transaction>();
     bool finished = false;
+    bool cancelled = false;
 
     CROW_ROUTE(app, "/")([] { return readFile(std::string(FRONTEND_DIR) + "/index.html"); });
     CROW_ROUTE(app, "/css/selfCheckoutStyles.css")([] {
@@ -93,7 +96,7 @@ void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
         return result;
     });
 
-    CROW_ROUTE(app, "/api/scan").methods("POST"_method)([&tx, &finished, &transactionMutex](const crow::request &req) {
+    CROW_ROUTE(app, "/api/scan").methods("POST"_method)([&transaction, &finished, &cancelled, &transactionMutex](const crow::request &req) {
         auto body = crow::json::load(req.body);
         if (!body || !body.has("id"))
         {
@@ -101,9 +104,9 @@ void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
         }
 
         std::lock_guard<std::mutex> lock(transactionMutex);
-        if (finished)
+        if (finished || cancelled)
         {
-            return errorResponse("This transaction is complete. Start a new checkout to scan more items.");
+            return errorResponse("This transaction has ended. Start a new checkout to scan more items.");
         }
 
         try
@@ -111,7 +114,7 @@ void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
             const ProductRecord &product = getProductById(body["id"].i());
             const std::int64_t amount = product.pricingType == PricingType::PerUnit ? 1 : 0;
             const double weight = product.pricingType == PricingType::PerWeight ? 1.0 : 0.0;
-            const Result scanResult = tx.addItem(product, amount, weight);
+            const Result scanResult = transaction->addItem(product, amount, weight);
             if (scanResult == Result::OverrideRequired)
             {
                 return errorResponse("Employee approval is required for this item.");
@@ -120,7 +123,7 @@ void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
             {
                 return errorResponse("This item cannot be added in the current transaction state.");
             }
-            return cartResponse(tx);
+            return cartResponse(*transaction, "scanning");
         }
         catch (const std::exception &error)
         {
@@ -128,27 +131,28 @@ void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
         }
     });
 
-    CROW_ROUTE(app, "/api/cart")([&tx, &transactionMutex] {
+    CROW_ROUTE(app, "/api/cart")([&transaction, &finished, &cancelled, &transactionMutex] {
         std::lock_guard<std::mutex> lock(transactionMutex);
-        return cartResponse(tx);
+        const std::string state = finished ? "completed" : cancelled ? "cancelled" : "scanning";
+        return cartResponse(*transaction, state);
     });
 
-    CROW_ROUTE(app, "/api/finish").methods("POST"_method)([&tx, &ledger, &finished, &transactionMutex] {
+    CROW_ROUTE(app, "/api/finish").methods("POST"_method)([&transaction, &ledger, &finished, &cancelled, &transactionMutex] {
         std::lock_guard<std::mutex> lock(transactionMutex);
-        if (finished)
+        if (finished || cancelled)
         {
-            return errorResponse("This transaction has already been completed.");
+            return errorResponse("This transaction has already ended.");
         }
-        if (tx.getItems().empty())
+        if (transaction->getItems().empty())
         {
             return errorResponse("Scan at least one item before finishing.");
         }
 
         try
         {
-            tx.setPaymentStrategy(std::make_unique<CashPayment>());
-            if (tx.finishScanning() != Result::Success || tx.processPayment(ledger) != Result::Success ||
-                tx.processPayment(ledger) != Result::Success)
+            transaction->setPaymentStrategy(std::make_unique<CashPayment>());
+            if (transaction->finishScanning() != Result::Success || transaction->processPayment(ledger) != Result::Success ||
+                transaction->processPayment(ledger) != Result::Success)
             {
                 return errorResponse("The transaction could not be completed.");
             }
@@ -159,20 +163,34 @@ void runServer(Transaction &tx, Ledger &ledger, MockScale &scale)
         }
 
         finished = true;
-        return cartResponse(tx);
+        return cartResponse(*transaction, "completed");
     });
 
-    CROW_ROUTE(app, "/api/cancel").methods("POST"_method)([&tx, &finished, &transactionMutex] {
+    CROW_ROUTE(app, "/api/cancel").methods("POST"_method)([&transaction, &finished, &cancelled, &transactionMutex] {
         std::lock_guard<std::mutex> lock(transactionMutex);
-        if (finished)
+        if (finished || cancelled)
         {
-            return errorResponse("A completed transaction cannot be cancelled.");
+            return errorResponse("This transaction has already ended.");
         }
-        if (tx.cancel() != Result::Success)
+        if (transaction->cancel() != Result::Success)
         {
             return errorResponse("The transaction could not be cancelled.");
         }
-        return cartResponse(tx);
+        cancelled = true;
+        return cartResponse(*transaction, "cancelled");
+    });
+
+    CROW_ROUTE(app, "/api/new").methods("POST"_method)([&transaction, &finished, &cancelled, &transactionMutex] {
+        std::lock_guard<std::mutex> lock(transactionMutex);
+        if (!finished && !cancelled)
+        {
+            return errorResponse("Finish or cancel the current transaction before starting another.");
+        }
+
+        transaction = std::make_unique<Transaction>();
+        finished = false;
+        cancelled = false;
+        return cartResponse(*transaction, "scanning");
     });
 
     app.port(8080).multithreaded().run();

@@ -29,7 +29,7 @@ From the project directory, start the server:
 ./build/selfCheckout
 ```
 
-Open [http://localhost:8080](http://localhost:8080) in a browser to use the checkout. Select **Scan item** to add products to the cart; each scan adds one unit or one pound for weight-priced products. Choose **Finish & pay** to complete the simulated transaction, or **Cancel transaction** to clear it. Stop the server with `Ctrl+C`.
+Open [http://localhost:8080](http://localhost:8080) in a browser to use the checkout. Select **Scan item** to add products to the cart; each scan adds one unit or one pound for weight-priced products. Choose **Finish & pay** to complete the simulated transaction, or **Cancel transaction** to clear it. After finishing or cancelling, select **Start new transaction** to begin another checkout without restarting the server. Stop the server with `Ctrl+C`.
 
 ## Project Structure
 ```
@@ -69,13 +69,13 @@ Self-Checkout functional requirements are touch screen UI, bar code scanner, rec
 ## Features (To be implemented)
 - [ ] DBMS loading infrastructure
 	- Batch DBMS transfers for max uptime
-- [ ] Controller Interface
+- [x] Controller Interface
 	- MockScale fakeScale; InventoryRecord inventoryRecord; Ledger ledgerEntry; CheckoutSystem checkout(fakeScale);
 	- HTML page, CSS styling, and Js scripting
 - [x] Age validation for certain items
 - [x] Implement State System logic
  - All states, including: Awaiting Weight, Cancelled, Supended.
-- [ ] Instead throw exceptions/return error codes
+- [x] Instead throw exceptions/return error codes
 - [ ] Examine possible dependency loops
 - [ ] PaymentStrategy Redo
 - [x] Implement Scale interface, for Amount

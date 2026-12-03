@@ -56,6 +56,7 @@
                 <div class="actions">
                     <button class="button button-secondary" id="cancel-button" type="button" disabled>Cancel transaction</button>
                     <button class="button button-primary" id="finish-button" type="button" disabled>Finish &amp; pay</button>
+                    <button class="button button-primary new-button" id="new-button" type="button" hidden>Start new transaction</button>
                 </div>
                 <p class="message" id="message" role="alert" hidden></p>
             </section>
@@ -69,6 +70,7 @@
         const messageElement = document.getElementById('message');
         const finishButton = document.getElementById('finish-button');
         const cancelButton = document.getElementById('cancel-button');
+        const newButton = document.getElementById('new-button');
         let transactionState = 'scanning';
 
         function formatMoney(value) {
@@ -95,6 +97,7 @@
             statusElement.textContent = state === 'completed' ? 'Purchase complete' : isScanning ? 'Ready to scan' : 'Transaction cancelled';
             finishButton.disabled = !isScanning || Number(document.getElementById('cart-count').textContent) === 0;
             cancelButton.disabled = !isScanning;
+            newButton.hidden = isScanning;
             productsElement.querySelectorAll('button[data-product-id]').forEach((button) => {
                 button.disabled = !isScanning || button.dataset.ageRestricted === 'true';
             });
@@ -128,6 +131,7 @@
                 card.append(details, button);
                 productsElement.append(card);
             });
+            setTransactionState(transactionState);
         }
 
         async function refreshCart() {
@@ -162,7 +166,7 @@
             document.getElementById('discount').textContent = `-${formatMoney(discount)}`;
             document.getElementById('tax').textContent = formatMoney(data.tax);
             document.getElementById('total').textContent = formatMoney(data.total);
-            setTransactionState(transactionState);
+            setTransactionState(data.state || transactionState);
         }
 
         async function scanItem(product) {
@@ -206,6 +210,18 @@
                 await refreshCart();
                 setTransactionState('cancelled');
             } catch (error) {
+                setMessage(error.message);
+            }
+        });
+
+        newButton.addEventListener('click', async () => {
+            setMessage();
+            newButton.disabled = true;
+            try {
+                await apiRequest('/api/new', { method: 'POST' });
+                await refreshCart();
+            } catch (error) {
+                newButton.disabled = false;
                 setMessage(error.message);
             }
         });
