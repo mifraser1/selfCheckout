@@ -41,12 +41,6 @@ Open [http://localhost:8080](http://localhost:8080) in a browser to use the chec
 └── README.md      	     # This file
 ```
 
-
-## Example Output
-Self-Checkout System Simulation
-
-![Example Output](/selfCheckoutFrontend/assets/Screenshot_2026-09-23_05-18-03.png)
-
 # Self-Checkout
 Project to simulate the real-world self-checkout system
 
