@@ -1,6 +1,12 @@
 # Self-Checkout System
 
-A C++ application implementing a self-checkout system.
+A C++ application to simulate the real-world self-checkout system
+
+## System Description:
+
+This project explores the design and development of a transactional retail self-checkout system. The intended system supports item scanning, weight validation, transaction management, and integration with external inventory, accounting, and payment services; with waste and fraud detection. 
+
+The application currently demonstrates a working checkout workflow through a C++ backend and HTML/JavaScript frontend. The broader system design also documents planned functionality for inventory management, accounting, payment processing, and employee oversight.
 
 ## Requirements
 - CMake 3.10+
@@ -29,7 +35,13 @@ From the project directory, start the server:
 ./build/selfCheckout
 ```
 
-Open [http://localhost:8080](http://localhost:8080) in a browser to use the checkout. Select **Scan item** to add products to the cart; each scan adds one unit or one pound for weight-priced products. Choose **Finish & pay** to complete the simulated transaction, or **Cancel transaction** to clear it. After finishing or cancelling, select **Start new transaction** to begin another checkout without restarting the server. Stop the server with `Ctrl+C`.
+Open [http://localhost:8080](http://localhost:8080) in a browser to use the checkout. 
+1. Select **Scan item** to add products to the cart; each scan adds one unit or one pound for weight-priced products. 
+2. Choose **Finish & pay** to complete the simulated transaction, or **Cancel transaction** to clear it. 
+3. After finishing or cancelling, select **Start new transaction** to begin another checkout. 
+Stop the server with `Ctrl+C`.
+
+![Sample](selfCheckoutFrontend/assets/Sample.png)
 
 ## Project Structure
 ```
@@ -38,48 +50,27 @@ Open [http://localhost:8080](http://localhost:8080) in a browser to use the chec
 ├── include/         	 # Header files
 ├── CMakeLists.txt 	 	 # Build configuration
 ├── selfCheckoutFrontend # Frontend files
+├── docs/				 # Design docs
 └── README.md      	     # This file
 ```
 
-# Self-Checkout
-Project to simulate the real-world self-checkout system
-
-## System Description:
-
-Self-Checkout System is a transactional retail system for customers to scan, weigh, and buy items while integrating with external inventory, accounting, and employee oversight. Inventory accuracy is improved by reserving items locally for an open Transaction and permanently altering inventory after payment. Waste is reduced by fraud detection with weight validation and employee intervention. The system balances security and throughput with usability by incorporating state-based control and human-in-the-loop escalation. 
-
-Self-Checkout functional requirements are touch screen UI, bar code scanner, receipt printer, and scale that are integrated with a store inventory system, accounting and payment processing, and employee oversight. The inventory system and accounting are external software for systems of record. The conditions for success are a smooth flow of a customer experience considering voided Transactions and anti-theft, the individual items are scanned and the Transaction accounted for.
-
-# Requirements
-## Non-functional Requirements
-### Performance
-
-- Scan-to-response < 300ms
-- Payment processing < 3 seconds
-
-### Availability
-
-- 99.9% uptime during store hours
-
-### Security
-
-- Encrypted payment processing
-- Employee authentication required for overrides
-- Audit logs retained
-## Features (To be implemented)
-- [ ] DBMS loading infrastructure
-	- Batch DBMS transfers for max uptime
-- [x] Controller Interface
+## Features
+### Implemented Features
+- [x] Checkout Interface and Frontend: Controller Interface
 	- MockScale fakeScale; InventoryRecord inventoryRecord; Ledger ledgerEntry; CheckoutSystem checkout(fakeScale);
 	- HTML page, CSS styling, and Js scripting
 - [x] Age validation for certain items
-- [x] Implement State System logic
- - All states, including: Awaiting Weight, Cancelled, Supended.
-- [x] Instead throw exceptions/return error codes
-- [ ] Examine possible dependency loops
-- [ ] PaymentStrategy Redo
-- [x] Implement Scale interface, for Amount
+- [x] State System logic
+	- States and transitions.
+- [x] Payment Strategy pattern
+- [x] Scale interface, for Amount: simulated weight validation
 	- Weight validation based on expected weight of items
- - Max weights, calibration details: with a get
-- [x] Override Class: Should track who (manager ID), when, what was overridden, and reason
-	- Decide between simple dependency or strategy pattern (consider context, behaviorm and variety)
+	- Max weights, calibration details: with a get
+### Planned Features
+- [ ] External DBMS Inventory
+	- Persistent Database Integration
+		- Batch DBMS transfers for max uptime
+- [ ] Accounting DBMS
+- [ ] Payment Processing: third party	
+- [ ] Override Class: who (manager ID), when, what was overridden, and reason
+	- Decide between simple dependency or strategy pattern (consider context, behavior and variety)

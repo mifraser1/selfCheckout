@@ -151,8 +151,7 @@ void runServer(Ledger &ledger, MockScale &scale)
         try
         {
             transaction->setPaymentStrategy(std::make_unique<CashPayment>());
-            if (transaction->finishScanning() != Result::Success || transaction->processPayment(ledger) != Result::Success ||
-                transaction->processPayment(ledger) != Result::Success)
+            if (transaction->finishScanning() != Result::Success || transaction->processPayment(ledger) != Result::Success)
             {
                 return errorResponse("The transaction could not be completed.");
             }
